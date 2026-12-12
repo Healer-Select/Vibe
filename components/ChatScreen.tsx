@@ -64,7 +64,7 @@ const ChatDrawer: React.FC<Props> = ({ contact, user, isOpen, onClose, messages,
                     <div>
                         <h2 className="text-base font-bold text-white tracking-wide">{contact.name}</h2>
                         <span className="text-[10px] text-zinc-400 uppercase tracking-widest font-medium flex items-center gap-1">
-                           <Sparkles size={10} className="text-emerald-400" /> Encrypted
+                           <Sparkles size={10} className="text-emerald-400" /> Encrypted · fades after 5 min
                         </span>
                     </div>
                 </div>

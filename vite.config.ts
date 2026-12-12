@@ -1,13 +1,12 @@
-
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
-  base: './', 
+  base: './',
   build: {
     outDir: 'dist',
-    chunkSizeWarningLimit: 1000, // Silence warnings for vendor chunks under 1MB
+    chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
         manualChunks: {
@@ -18,8 +17,5 @@ export default defineConfig({
       }
     }
   },
-  server: {
-    port: 3000,
-    host: true
-  },
+  server: { port: 3000, host: true },
 });

@@ -5,25 +5,31 @@ import { ChevronLeft, Check, Loader2 } from 'lucide-react';
 import { generateId, getRandomColor, sanitizeInput } from '../constants';
 
 interface Props {
+  myCode: string;
+  existingCodes: string[];
   onBack: () => void;
   onAdd: (contact: Contact) => void;
 }
 
-const PairingScreen: React.FC<Props> = ({ onBack, onAdd }) => {
+const PairingScreen: React.FC<Props> = ({ myCode, existingCodes, onBack, onAdd }) => {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleanCode = code.toUpperCase().trim();
+    const cleanCode = code.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const cleanName = sanitizeInput(name);
 
     if (cleanCode.length < 4 || !cleanName) return;
+    if (cleanCode === myCode) { setError("That's your own key. Enter theirs."); return; }
+    if (existingCodes.includes(cleanCode)) { setError('You are already connected to this key.'); return; }
+    setError(null);
 
     setIsVerifying(true);
     // Simulating network verification for UX
-    await new Promise(resolve => setTimeout(resolve, 1500));
+    await new Promise(resolve => setTimeout(resolve, 600));
 
     onAdd({
       id: generateId(),
@@ -52,12 +58,13 @@ const PairingScreen: React.FC<Props> = ({ onBack, onAdd }) => {
               disabled={isVerifying}
               type="text"
               value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              onChange={(e) => { setError(null); setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '')); }}
               placeholder="ENTER KEY"
               maxLength={20}
               className="w-full bg-white/5 border-white/10 border rounded-2xl px-5 py-5 text-2xl font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-cyan-400/50 text-cyan-300 disabled:opacity-50 placeholder-white/10"
             />
-            <p className="text-xs text-white/40 px-1">Ask your love for their key.</p>
+            <p className="text-xs text-white/40 px-1">Ask your love for their key. They also need to add yours: <span className="font-mono text-orange-300 select-all">{myCode}</span></p>
+            {error && <p className="text-xs text-rose-300 px-1">{error}</p>}
           </div>
 
           <div className="space-y-2">

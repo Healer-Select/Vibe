@@ -66,7 +66,7 @@ const TicTacToe: React.FC<Props> = ({ userCode, contactCode, onSendSignal, incom
   useEffect(() => {
     if (!incomingVibe || incomingVibe.category !== 'game-ttt') return;
 
-    if (incomingVibe.action === 'reset') {
+    if (incomingVibe.action === 'reset' || incomingVibe.action === 'invite') {
         setBoard(Array(9).fill(null));
         setIsXNext(true);
         hasVibratedRef.current = false;

@@ -14,10 +14,11 @@ interface Props {
   onDeleteContact: (id: string) => void;
   onResetApp: () => void;
   onUpdateUser: (profile: UserProfile) => void;
+  onNotificationsEnabled: () => void;
 }
 
 const Dashboard: React.FC<Props> = ({ 
-  user, contacts, status, onlineContacts, onAdd, onContactClick, onDeleteContact, onResetApp, onUpdateUser
+  user, contacts, status, onlineContacts, onAdd, onContactClick, onDeleteContact, onResetApp, onUpdateUser, onNotificationsEnabled
 }) => {
   const [showSettings, setShowSettings] = useState(false);
   const [notificationPerm, setNotificationPerm] = useState<NotificationPermission>('default');
@@ -32,10 +33,28 @@ const Dashboard: React.FC<Props> = ({
     }
   }, []);
 
-  const copyCode = () => {
-    navigator.clipboard.writeText(user.pairCode);
+  const [copied, setCopied] = useState(false);
+  const copyCode = async () => {
     triggerHaptic(50);
-    alert("Connection key copied to clipboard.");
+    const shareText = `Add me on Vibe. My connection key is ${user.pairCode}`;
+    try {
+      if (navigator.share && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        await navigator.share({ title: 'Vibe', text: shareText, url: window.location.origin + window.location.pathname });
+        return;
+      }
+    } catch { /* user cancelled share, fall back to copy */ }
+    try {
+      await navigator.clipboard.writeText(user.pairCode);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = user.pairCode;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const saveNewCode = () => {
@@ -45,6 +64,7 @@ const Dashboard: React.FC<Props> = ({
         return;
     }
     
+    if (cleanCode !== user.pairCode && !confirm("Changing your key disconnects you from everyone who added your old key. They will need your new key. Continue?")) return;
     onUpdateUser({ ...user, pairCode: cleanCode });
     setIsEditingCode(false);
     triggerHaptic(50);
@@ -62,6 +82,7 @@ const Dashboard: React.FC<Props> = ({
     }
 
     if (Notification.permission === 'granted') {
+        onNotificationsEnabled();
         alert("Notifications are already active. You'll receive updates when the app is in the background.");
         return;
     }
@@ -69,13 +90,14 @@ const Dashboard: React.FC<Props> = ({
     Notification.requestPermission().then((perm) => {
       setNotificationPerm(perm);
       if (perm === 'granted') {
+        onNotificationsEnabled();
         // Try to show a test notification via Service Worker to ensure it works
         if ('serviceWorker' in navigator) {
           navigator.serviceWorker.ready.then(registration => {
             try {
                 registration.showNotification("Vibe Connected", {
                 body: "You will now know when a Vibe arrives.",
-                icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23f43f5e'%3E%3Cpath d='m12 21.35-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z'/%3E%3C/svg%3E"
+                icon: "./icons/icon-192.png"
                 });
             } catch (e) {
                 console.warn("Notification error", e);
@@ -96,12 +118,12 @@ const Dashboard: React.FC<Props> = ({
             <div className="w-12 h-12 rounded-full glass-button flex items-center justify-center">
               <User size={20} className="text-white/80" />
             </div>
-            <div className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-transparent ${status === 'connected' ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]' : 'bg-rose-400 animate-pulse'}`} />
+            <div className={`absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full border-2 border-transparent ${status === 'connected' ? 'bg-emerald-400 shadow-[0_0_10px_#34d399]' : status === 'error' ? 'bg-rose-500' : 'bg-amber-400 animate-pulse'}`} />
           </div>
           <div>
             <h1 className="text-xl font-outfit font-semibold text-white/90">{user.displayName}</h1>
             <p className="text-[9px] uppercase tracking-widest text-white/50 font-black">
-              {status === 'connected' ? 'Hearts Entwined' : 'Waiting for a heartbeat...'}
+              {status === 'connected' ? 'Hearts Entwined' : status === 'error' ? 'Connection failed' : 'Waiting for a heartbeat...'}
             </p>
           </div>
         </div>
@@ -123,13 +145,13 @@ const Dashboard: React.FC<Props> = ({
               onClick={onAdd} 
               className="group relative bg-gradient-to-r from-rose-500 to-orange-500 text-white px-12 py-6 rounded-[2.5rem] font-bold flex flex-col items-center gap-1 active:scale-95 transition-all shadow-xl shadow-orange-900/20 overflow-hidden"
             >
-                <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity" />
+                <div className="absolute inset-0 bg-white/20 opacity-60 md:opacity-0 md:group-hover:opacity-100 transition-opacity" />
                 <span className="text-lg flex items-center gap-2"><Sparkles size={18} /> Connect Souls</span>
                 <span className="text-[10px] uppercase tracking-widest text-white/70">Enter their signal</span>
             </button>
             
             <button onClick={copyCode} className="text-white/40 text-xs flex items-center gap-2 hover:text-white transition-colors">
-              <Copy size={14} /> Copy my signal
+              <Copy size={14} /> {copied ? 'Copied!' : 'Share my signal'}
             </button>
           </div>
         ) : (
@@ -162,7 +184,7 @@ const Dashboard: React.FC<Props> = ({
                   </button>
                   <button 
                     onClick={(e) => { e.stopPropagation(); if (confirm(`End connection with ${contact.name}?`)) onDeleteContact(contact.id); }}
-                    className="absolute right-4 top-1/2 -translate-y-1/2 p-4 text-white/50 hover:text-rose-300 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute right-4 top-1/2 -translate-y-1/2 p-4 text-white/50 hover:text-rose-300 opacity-60 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
                   >
                     <Trash2 size={22} />
                   </button>
@@ -174,7 +196,7 @@ const Dashboard: React.FC<Props> = ({
       </div>
 
       {showSettings && (
-        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-2xl animate-in fade-in duration-300 p-8 flex flex-col">
+        <div className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-2xl animate-in fade-in duration-300 p-8 flex flex-col overflow-y-auto">
           <div className="flex justify-between items-center mb-12">
             <h2 className="text-3xl font-outfit font-semibold text-white">Profile</h2>
             <button onClick={() => setShowSettings(false)} className="p-2 text-white/60"><X size={36} /></button>
@@ -222,7 +244,7 @@ const Dashboard: React.FC<Props> = ({
 
                <div className="h-[1px] bg-white/10 w-full" />
                <button onClick={copyCode} className="w-full py-5 bg-white text-black rounded-[1.5rem] font-bold flex items-center justify-center gap-3 active:scale-95 transition-all">
-                  <Copy size={20} /> Copy Connection Key
+                  <Copy size={20} /> {copied ? 'Copied!' : 'Share Connection Key'}
                </button>
             </div>
 

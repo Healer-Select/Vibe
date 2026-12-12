@@ -25,7 +25,7 @@ const DraggableChatButton: React.FC<Props> = ({ onClick, unreadCount, isOpen }) 
     const screenW = window.innerWidth;
     const screenH = window.innerHeight;
     const defaultX = screenW - 80;
-    const defaultY = screenH - 100; // Above footer ad gap
+    const defaultY = screenH - 180; // Above the mode buttons row
 
     const savedPos = localStorage.getItem('vibe_chat_pos');
     if (savedPos) {

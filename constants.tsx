@@ -59,7 +59,7 @@ export const generateId = () => {
 };
 
 export const sanitizeInput = (input: string) => {
-  return input.replace(/[^a-zA-Z0-9\s\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}]/gu, '').trim();
+  return input.replace(/[^\p{L}\p{M}\p{N}\s'.\-\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/\s+/g, ' ').trim();
 };
 
 // --- SECURITY & CRYPTOGRAPHY ---
@@ -73,7 +73,20 @@ export const getChannelName = async (pairCode: string): Promise<string> => {
     return "vibe-" + hashArray.map(b => b.toString(16).padStart(2, '0')).join('').substring(0, 24);
 };
 
-const getCryptoKey = async (code1: string, code2: string) => {
+// PBKDF2 with 300k iterations is slow on phones, so derive each pair's key once and reuse it.
+const keyCache = new Map<string, Promise<CryptoKey>>();
+const getCryptoKey = (code1: string, code2: string): Promise<CryptoKey> => {
+  const cacheKey = [code1, code2].sort().join(':');
+  let key = keyCache.get(cacheKey);
+  if (!key) {
+    key = deriveCryptoKey(code1, code2);
+    key.catch(() => keyCache.delete(cacheKey));
+    keyCache.set(cacheKey, key);
+  }
+  return key;
+};
+
+const deriveCryptoKey = async (code1: string, code2: string) => {
   // DYNAMIC SALT: Sort codes alphabetically so both peers derive the same salt
   // without exchanging it.
   const dynamicSalt = [code1, code2].sort().join(':');
@@ -118,7 +131,9 @@ export const encryptMessage = async (text: string, myCode: string, theirCode: st
     combined.set(iv);
     combined.set(encryptedArray, iv.length);
     
-    return btoa(String.fromCharCode(...combined));
+    let binary = '';
+    combined.forEach(b => { binary += String.fromCharCode(b); });
+    return btoa(binary);
   } catch (e) {
     console.error("Encryption failed", e);
     return "";

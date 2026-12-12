@@ -109,6 +109,7 @@ export enum AppScreen {
 export interface ChatMessage {
   id: string;
   senderId: string;
+  peerCode: string; // Which conversation this message belongs to
   text: string;
   timestamp: number;
   type: 'user' | 'system' | 'whisper';
