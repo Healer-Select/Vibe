@@ -1,13 +1,31 @@
 // Vercel serverless function: issues short-lived Ably tokens so the API key stays on the server.
-// Set ABLY_API_KEY in Vercel -> Project -> Settings -> Environment Variables.
-import Ably from 'ably';
+// Set ABLY_API_KEY in Vercel -> Project -> Settings -> Environment Variables, then redeploy.
+import * as AblyModule from 'ably';
 
+const Ably = AblyModule.default ?? AblyModule;
 const CODE_RE = /^[A-Z0-9]{4,12}$/;
+// An Ably API key looks like  appId.keyId:secret
+const KEY_RE = /^[\w-]+\.[\w-]+:[\w\-+/=]+$/;
+
+// Tolerate common paste mistakes: spaces, quotes, or "ABLY_API_KEY=" in front of the value.
+const cleanKey = (raw) =>
+  String(raw || '')
+    .trim()
+    .replace(/^ABLY_API_KEY\s*=\s*/i, '')
+    .replace(/^["']|["']$/g, '')
+    .trim();
 
 export default async function handler(req, res) {
-  const key = process.env.ABLY_API_KEY;
+  res.setHeader('Cache-Control', 'no-store');
+  const key = cleanKey(process.env.ABLY_API_KEY);
   if (!key) {
     res.status(500).json({ error: 'ABLY_API_KEY is not configured on the server' });
+    return;
+  }
+  if (!KEY_RE.test(key)) {
+    res.status(500).json({
+      error: 'ABLY_API_KEY has the wrong format. Paste the full key from Ably (it looks like xxxx.yyyy:zzzz), not the key name.',
+    });
     return;
   }
 
@@ -25,10 +43,9 @@ export default async function handler(req, res) {
       // Only the app's own channels (named vibe-<hash>) are reachable with this token.
       capability: JSON.stringify({ 'vibe-*': ['publish', 'subscribe', 'presence'] }),
     });
-    res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(tokenRequest);
   } catch (err) {
     console.error('Ably token error', err);
-    res.status(500).json({ error: 'Could not create token' });
+    res.status(500).json({ error: 'Could not create token', detail: String((err && err.message) || err).slice(0, 200) });
   }
 }
